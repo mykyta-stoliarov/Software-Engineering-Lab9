@@ -1,0 +1,23 @@
+sequenceDiagram
+    autonumber
+    actor U as Passenger (Resource Owner) in browser
+    participant C as Partner panel backend (Client)
+    participant A as Authorization Server
+    participant R as BookingService (Resource Server)
+
+    U->>C: opens partner panel, clicks "Connect SkyBazaar account"
+    C-->>U: 302 to /authorize?response_type=code&client_id=partner-analytics<br/>&redirect_uri=https://panel.partner.example/callback<br/>&scope=bookings:read&state=xyz&code_challenge=S256(...)
+    U->>A: GET /authorize?... (browser follows the redirect)
+    A-->>U: login page (password is entered ONLY here, never at the partner)
+    U->>A: credentials + MFA
+    A-->>U: consent screen "partner-analytics wants to read your bookings"
+    U->>A: Allow
+    A-->>U: 302 to redirect_uri?code=SplxlOBe&state=xyz
+    U->>C: GET /callback?code=SplxlOBe&state=xyz (Client checks state)
+    Note over C,A: back channel, server to server over TLS
+    C->>A: POST /token grant_type=authorization_code, code, redirect_uri,<br/>code_verifier, client_id + client_secret (HTTP Basic)
+    A-->>C: 200 {access_token (JWT, 10 min), refresh_token, scope: bookings:read}
+    C->>R: GET /api/v1/bookings/BK-7Q2M4X<br/>Authorization: Bearer access_token
+    R->>R: validate signature, iss, aud, exp, scope,<br/>then check booking.passenger_id == token.sub
+    R-->>C: 200 booking JSON (or 403 / 404)
+    C-->>U: analytics page with the booking

@@ -1,0 +1,44 @@
+flowchart LR
+    subgraph INTERNET["Trust zone 1: public internet (untrusted)"]
+        PAX([Passenger<br/>browser / mobile app])
+        PARTNER([Partner analytics panel<br/>OAuth2 client])
+        PSP([Payment provider PSP])
+    end
+    subgraph INTERNAL["Trust zone 2: internal network"]
+        GW[API Gateway<br/>TLS, JWT check, rate limit]
+        AS[Authorization Server / IdP]
+        BK[BookingService]
+        PAY[PaymentService]
+        SEAT[SeatInventoryService]
+        CHK[CheckInService]
+        SUP[Support tool<br/>/internal/support/passengers]
+        AGENT([Support agent<br/>VPN / SSO])
+    end
+    subgraph DATA["Trust zone 3: databases"]
+        BKDB[(bookings DB)]
+        PAYDB[(payments DB)]
+        SEATDB[(inventory DB)]
+        CHKDB[(check-in DB)]
+        PXDB[(passengers DB)]
+        AUDIT[(audit log<br/>append-only)]
+    end
+
+    PAX -->|"F1 HTTPS + JWT: POST/GET/PATCH /api/v1/bookings"| GW
+    PARTNER -->|"F2 HTTPS + access_token: GET /api/v1/bookings/{id}"| GW
+    PAX -->|"F3 login, /authorize"| AS
+    PARTNER -->|"F4 POST /token + client_secret"| AS
+    PSP -->|"F5 POST /api/v1/payments/webhook"| GW
+    GW -->|"F6 routed request + user claims"| BK
+    GW -->|"F7 webhook"| PAY
+    BK -->|"F8 charge / refund"| PAY
+    BK -->|"F9 quote fare, hold seat"| SEAT
+    BK -->|"F10 booking.confirmed"| CHK
+    PAY -->|"F11 charge card"| PSP
+    AGENT -->|"F12 search by last name, POST /admin/refund"| SUP
+    SUP -->|"F13 refund request"| PAY
+    BK --- BKDB
+    PAY --- PAYDB
+    SEAT --- SEATDB
+    CHK --- CHKDB
+    SUP -->|"F14 SELECT passengers"| PXDB
+    GW -->|"F15 audit events from Gateway and all services"| AUDIT
